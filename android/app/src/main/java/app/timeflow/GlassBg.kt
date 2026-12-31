@@ -116,12 +116,11 @@ object GlassBg {
         val small = shrink(region, sw, sh)
         val px = IntArray(sw * sh); small.getPixels(px, 0, sw, 0, 0, sw, sh)
         // kecerahan rata-rata sebelum diblur (untuk gaya Otomatis dan pelindung kontras teks putih)
-        var sum = 0L
-        for (v in px) sum += ((v shr 16) and 255) * 299 + ((v shr 8) and 255) * 587 + (v and 255) * 114
+        val sum = FlowPix.lumaSum(px)
         val lum = (sum / (px.size.toFloat() * 1000f * 255f)).coerceIn(0f, 1f)
         val light = when (cfg.style) { GlassPrefs.STYLE_LIGHT -> true; GlassPrefs.STYLE_AUTO -> lum > 0.55f; else -> false }
         lastLum = lum; lastLight = light
-        repeat(cfg.blurPasses) { boxBlur(px, sw, sh, cfg.blurR) }
+        FlowPix.blur(px, sw, sh, cfg.blurR, cfg.blurPasses)
         small.setPixels(px, 0, sw, 0, 0, sw, sh)
         val blurred = Bitmap.createScaledBitmap(small, region.width, region.height, true)
 
@@ -180,33 +179,6 @@ object GlassBg {
         val h = sw1 / 2f
         c.drawRoundRect(RectF(h, h, ow - h, oh - h), max(0f, rad - h), max(0f, rad - h), edge)
         return out
-    }
-
-    /** Box blur terpisah (horizontal lalu vertikal) dengan jumlah berjalan: cepat, cukup untuk bitmap kecil. */
-    private fun boxBlur(p: IntArray, w: Int, h: Int, r: Int) {
-        val tmp = IntArray(p.size)
-        pass(p, tmp, w, h, r, true)
-        pass(tmp, p, w, h, r, false)
-    }
-
-    private fun pass(src: IntArray, dst: IntArray, w: Int, h: Int, r: Int, horiz: Boolean) {
-        val len = if (horiz) w else h
-        val lines = if (horiz) h else w
-        val div = 2 * r + 1
-        for (l in 0 until lines) {
-            var sa = 0; var sr = 0; var sg = 0; var sb = 0
-            fun px(i: Int): Int { val k = i.coerceIn(0, len - 1); return if (horiz) src[l * w + k] else src[k * w + l] }
-            for (i in -r..r) { val v = px(i); sa += v ushr 24; sr += (v shr 16) and 255; sg += (v shr 8) and 255; sb += v and 255 }
-            for (i in 0 until len) {
-                val o = ((sa / div) shl 24) or ((sr / div) shl 16) or ((sg / div) shl 8) or (sb / div)
-                if (horiz) dst[l * w + i] = o else dst[i * w + l] = o
-                val add = px(i + r + 1); val rem = px(i - r)
-                sa += (add ushr 24) - (rem ushr 24)
-                sr += ((add shr 16) and 255) - ((rem shr 16) and 255)
-                sg += ((add shr 8) and 255) - ((rem shr 8) and 255)
-                sb += (add and 255) - (rem and 255)
-            }
-        }
     }
 }
 

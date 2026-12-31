@@ -107,45 +107,6 @@ object HomeWall {
         return fin
     }
 
-    private fun hPass(src: IntArray, dst: IntArray, w: Int, h: Int, r: Int) {
-        val div = 2 * r + 1
-        for (y in 0 until h) {
-            val row = y * w
-            var sr = 0; var sg = 0; var sb = 0
-            for (i in -r..r) {
-                val p = src[row + min(w - 1, max(0, i))]
-                sr += (p shr 16) and 255; sg += (p shr 8) and 255; sb += p and 255
-            }
-            for (x in 0 until w) {
-                dst[row + x] = (0xFF shl 24) or ((sr / div) shl 16) or ((sg / div) shl 8) or (sb / div)
-                val o = src[row + min(w - 1, max(0, x - r))]
-                val n = src[row + min(w - 1, max(0, x + r + 1))]
-                sr += ((n shr 16) and 255) - ((o shr 16) and 255)
-                sg += ((n shr 8) and 255) - ((o shr 8) and 255)
-                sb += (n and 255) - (o and 255)
-            }
-        }
-    }
-
-    private fun vPass(src: IntArray, dst: IntArray, w: Int, h: Int, r: Int) {
-        val div = 2 * r + 1
-        for (x in 0 until w) {
-            var sr = 0; var sg = 0; var sb = 0
-            for (i in -r..r) {
-                val p = src[min(h - 1, max(0, i)) * w + x]
-                sr += (p shr 16) and 255; sg += (p shr 8) and 255; sb += p and 255
-            }
-            for (y in 0 until h) {
-                dst[y * w + x] = (0xFF shl 24) or ((sr / div) shl 16) or ((sg / div) shl 8) or (sb / div)
-                val o = src[min(h - 1, max(0, y - r)) * w + x]
-                val n = src[min(h - 1, max(0, y + r + 1)) * w + x]
-                sr += ((n shr 16) and 255) - ((o shr 16) and 255)
-                sg += ((n shr 8) and 255) - ((o shr 8) and 255)
-                sb += (n and 255) - (o and 255)
-            }
-        }
-    }
-
     /** Bangun [full] dan [blur] untuk jendela berukuran w x h. Panggil dari thread latar. */
     @Synchronized
     fun build(ctx: Context, w: Int, h: Int) {
@@ -167,11 +128,9 @@ object HomeWall {
         val small = shrink(out, bw, bh)
         val px = IntArray(bw * bh)
         small.getPixels(px, 0, bw, 0, 0, bw, bh)
-        var sum = 0L
-        for (v in px) sum += ((v shr 16) and 255) * 299 + ((v shr 8) and 255) * 587 + (v and 255) * 114
+        val sum = FlowPix.lumaSum(px)
         val l = (sum / (px.size.toFloat() * 1000f * 255f)).coerceIn(0f, 1f)
-        val tmp = IntArray(px.size)
-        repeat(passes) { hPass(px, tmp, bw, bh, r); vPass(tmp, px, bw, bh, r) }
+        FlowPix.blur(px, bw, bh, r, passes)
         small.setPixels(px, 0, bw, 0, 0, bw, bh)
         val sat = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
         val cm = ColorMatrix().apply { setSaturation(1.4f) }

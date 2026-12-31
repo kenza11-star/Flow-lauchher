@@ -93,6 +93,9 @@ fi
 # ---------------------------------------------------------------- 3c. core Rust
 have cargo || pkg install -y rust || die "Gagal memasang Rust."
 bash "$ROOT/tools/build-rust.sh" || die "Build core Rust gagal."
+have zig || pkg install -y zig || die "Gagal memasang Zig."
+have clang || pkg install -y clang || die "Gagal memasang clang."
+bash "$ROOT/tools/build-native.sh" || die "Build modul native gagal."
 
 # ---------------------------------------------------------------- 4. build APK
 say "4/4 Membangun APK (mode Vercel) untuk $URL"

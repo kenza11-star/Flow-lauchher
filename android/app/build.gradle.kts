@@ -105,8 +105,9 @@ android {
 // libflowcore.so dibuat oleh tools/build-rust.sh; hentikan build bila belum ada agar tidak menghasilkan APK rusak.
 tasks.named("preBuild") {
     doFirst {
-        if (fileTree("src/main/jniLibs") { include("*/libflowcore.so") }.isEmpty)
-            throw GradleException("libflowcore.so tidak ada. Jalankan dulu: bash tools/build-rust.sh")
+        for (lib in listOf("libflowcore.so", "libflowpix.so"))
+            if (fileTree("src/main/jniLibs") { include("*/$lib") }.isEmpty)
+                throw GradleException("$lib tidak ada. Jalankan dulu tools/build-rust.sh dan tools/build-native.sh")
     }
 }
 

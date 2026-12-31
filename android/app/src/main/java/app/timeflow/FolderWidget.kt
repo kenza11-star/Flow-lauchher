@@ -100,8 +100,7 @@ object FolderIcons {
             layer.draw(Canvas(bmp))
             val px = IntArray(s * s)
             bmp.getPixels(px, 0, s, 0, 0, s, s)
-            var n = 0
-            for (v in px) if ((v ushr 24) > 24) n++
+            val n = FlowPix.countAlphaAbove(px, 24)
             val cov = n / (s * s).toFloat()
             if (cov < 0.02f || cov > 0.8f) return false
             val ink = if (light) 28f else 255f
