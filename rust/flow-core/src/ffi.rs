@@ -1,7 +1,8 @@
 use jni::objects::{JBooleanArray, JIntArray, JLongArray, JObject};
-use jni::sys::{jint, jlong, jlongArray};
+use jni::sys::{jboolean, jint, jlong, jlongArray};
 use jni::JNIEnv;
 
+use crate::grid::Grid;
 use crate::screentime::{aggregate, Event, Window, DAYS};
 
 fn ints(env: &mut JNIEnv, array: &JIntArray) -> jni::errors::Result<Vec<i32>> {
@@ -68,4 +69,40 @@ pub extern "system" fn Java_app_timeflow_FlowCore_aggregate<'local>(
         Ok(Some(out.into_raw()))
     };
     run().ok().flatten().unwrap_or(std::ptr::null_mut())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_app_timeflow_FlowCore_cellFree<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    rects: JIntArray<'local>,
+    cols: jint,
+    rows: jint,
+    x: jint,
+    y: jint,
+    w: jint,
+    h: jint,
+) -> jboolean {
+    ints(&mut env, &rects).map_or(false, |rects| {
+        Grid { rects: &rects, cols, rows }.is_free(x, y, w, h)
+    }) as jboolean
+}
+
+#[no_mangle]
+pub extern "system" fn Java_app_timeflow_FlowCore_findSpot<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    rects: JIntArray<'local>,
+    cols: jint,
+    rows: jint,
+    w: jint,
+    h: jint,
+    x: jint,
+    y: jint,
+    step: jint,
+) -> jint {
+    ints(&mut env, &rects)
+        .ok()
+        .and_then(|rects| Grid { rects: &rects, cols, rows }.find_spot(w, h, x, y, step))
+        .map_or(-1, |(x, y)| y * cols + x)
 }

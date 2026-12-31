@@ -1667,9 +1667,10 @@ class HomeActivity : Activity() {
         val out = ArrayList<WGroup>()
         for ((pkg, list) in byPkg) {
             val label = runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
-            val items = if (ql.isEmpty() || label.lowercase().contains(ql)) list else list.filter { it.loadLabel(pm).lowercase().contains(ql) }
+            val named = list.map { it to it.loadLabel(pm).lowercase() }
+            val items = if (ql.isEmpty() || label.lowercase().contains(ql)) named else named.filter { it.second.contains(ql) }
             if (items.isEmpty()) continue
-            out.add(WGroup(pkg, label, runCatching { pm.getApplicationIcon(pkg) }.getOrNull(), items.sortedBy { it.loadLabel(pm).lowercase() }))
+            out.add(WGroup(pkg, label, runCatching { pm.getApplicationIcon(pkg) }.getOrNull(), items.sortedBy { it.second }.map { it.first }))
         }
         out.sortWith(compareBy<WGroup>({ it.pkg != packageName }, { it.label.lowercase() }))
         return out

@@ -190,14 +190,18 @@ object HomeStore {
         while (pages.size > 1 && pages[pages.size - 1].isEmpty()) pages.removeAt(pages.size - 1)
     }
 
-    fun cellFree(list: List<HItem>, cx: Int, cy: Int, sx: Int, sy: Int, ignore: HItem?): Boolean {
-        if (cx < 0 || cy < 0 || cx + sx > COLS || cy + sy > ROWS) return false
+    private fun rects(list: List<HItem>, ignore: HItem?): IntArray {
+        val out = IntArray(list.size * 4)
+        var n = 0
         for (o in list) {
             if (o === ignore) continue
-            if (cx < o.cx + o.sx && cx + sx > o.cx && cy < o.cy + o.sy && cy + sy > o.cy) return false
+            out[n++] = o.cx; out[n++] = o.cy; out[n++] = o.sx; out[n++] = o.sy
         }
-        return true
+        return out.copyOf(n)
     }
+
+    fun cellFree(list: List<HItem>, cx: Int, cy: Int, sx: Int, sy: Int, ignore: HItem?): Boolean =
+        FlowCore.cellFree(rects(list, ignore), COLS, ROWS, cx, cy, sx, sy)
 
     private fun stepOf(item: HItem) = if (item.type == HItem.WIDGET || item.sx > 2 || item.sy > 2) 1 else 2
 
@@ -207,20 +211,7 @@ object HomeStore {
         var p = p0
         while (p < MAX_PAGES) {
             val list: List<HItem> = if (p < pages.size) pages[p] else emptyList()
-            var best = -1
-            var bd = Int.MAX_VALUE
-            var y = 0
-            while (y <= ROWS - item.sy) {
-                var x = 0
-                while (x <= COLS - item.sx) {
-                    if (cellFree(list, x, y, item.sx, item.sy, item)) {
-                        val d = (x - cx) * (x - cx) + (y - cy) * (y - cy)
-                        if (d < bd) { bd = d; best = y * COLS + x }
-                    }
-                    x += step
-                }
-                y += step
-            }
+            val best = FlowCore.findSpot(rects(list, item), COLS, ROWS, item.sx, item.sy, cx, cy, step)
             if (best >= 0) return intArrayOf(p, best % COLS, best / COLS)
             p++
         }
