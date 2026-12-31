@@ -102,6 +102,14 @@ android {
     sourceSets["main"].assets.srcDir("../../web")
 }
 
+// libflowcore.so dibuat oleh tools/build-rust.sh; hentikan build bila belum ada agar tidak menghasilkan APK rusak.
+tasks.named("preBuild") {
+    doFirst {
+        if (fileTree("src/main/jniLibs") { include("*/libflowcore.so") }.isEmpty)
+            throw GradleException("libflowcore.so tidak ada. Jalankan dulu: bash tools/build-rust.sh")
+    }
+}
+
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.activity:activity-ktx:1.9.2")

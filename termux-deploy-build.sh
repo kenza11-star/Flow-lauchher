@@ -90,6 +90,10 @@ else
   echo "PERINGATAN: $ICON tidak ada, memakai ikon bawaan. (Jalankan termux-setup-storage lalu taruh timeflow.jpg di Download.)"
 fi
 
+# ---------------------------------------------------------------- 3c. core Rust
+have cargo || pkg install -y rust || die "Gagal memasang Rust."
+bash "$ROOT/tools/build-rust.sh" || die "Build core Rust gagal."
+
 # ---------------------------------------------------------------- 4. build APK
 say "4/4 Membangun APK (mode Vercel) untuk $URL"
 ( cd android && "$GRADLE" --no-daemon -Dorg.gradle.jvmargs=-Xmx1536m :app:assembleVercelRelease -PtimeflowUrl="$URL" ) \
