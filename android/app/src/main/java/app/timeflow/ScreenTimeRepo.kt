@@ -155,6 +155,18 @@ object ScreenTimeRepo {
         s == null || s.weekKey != currentWeekKey(now) || now - s.at > STALE_MS || keyOf(s.at) != keyOf(now)
 
     // ---------- perhitungan ----------
+    /** Penampung primitif: tanpa objek Integer/Long per event. */
+    private class IntBuf {
+        private var a = IntArray(1024); private var n = 0
+        fun add(v: Int) { if (n == a.size) a = a.copyOf(n * 2); a[n++] = v }
+        fun toArray() = a.copyOf(n)
+    }
+    private class LongBuf {
+        private var a = LongArray(1024); private var n = 0
+        fun add(v: Long) { if (n == a.size) a = a.copyOf(n * 2); a[n++] = v }
+        fun toArray() = a.copyOf(n)
+    }
+
     /**
      * Hitung ulang minggu ini. Hari yang sudah final di [prev] dipakai ulang; hanya hari yang belum final yang diproses.
      * Panggil dari thread latar. Mengembalikan null bila gagal (mis. izin dicabut).
@@ -182,7 +194,7 @@ object ScreenTimeRepo {
                 p != home && p != "android" && p != "com.android.systemui" && runCatching { pm.getLaunchIntentForPackage(p) != null }.getOrDefault(false)
             }
 
-            val kinds = ArrayList<Int>(); val times = ArrayList<Long>(); val pkgIds = ArrayList<Int>(); val classIds = ArrayList<Int>()
+            val kinds = IntBuf(); val times = LongBuf(); val pkgIds = IntBuf(); val classIds = IntBuf()
             val pkgIndex = HashMap<String, Int>(); val pkgNames = ArrayList<String>()
             val classIndex = HashMap<String, Int>(); val resumed = HashSet<String>()
             val ev = UsageEvents.Event()
@@ -200,7 +212,7 @@ object ScreenTimeRepo {
             }
             val flags = BooleanArray(pkgNames.size) { pkgNames[it] in resumed && countable(pkgNames[it]) }
             val mask = need.fold(0) { m, i -> m or (1 shl i) }
-            val out = FlowCore.aggregate(kinds.toIntArray(), times.toLongArray(), pkgIds.toIntArray(), classIds.toIntArray(), flags, b, mask, from, now)
+            val out = FlowCore.aggregate(kinds.toArray(), times.toArray(), pkgIds.toArray(), classIds.toArray(), flags, b, mask, from, now)
                 ?: return null
             val opensBase = pkgNames.size * 7
             for ((n, p) in pkgNames.withIndex()) for (i in 0..6) {

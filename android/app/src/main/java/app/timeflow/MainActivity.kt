@@ -233,6 +233,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         AlarmEvents.add(alarmListener)
+        if (::web.isInitialized) { web.onResume(); web.resumeTimers() }
     }
 
     override fun onResume() {
@@ -246,6 +247,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         AlarmEvents.remove(alarmListener)
+        if (::web.isInitialized) { web.onPause(); web.pauseTimers() }   // tidak terlihat: hentikan animasi dan timer JS
         super.onStop()
     }
 
