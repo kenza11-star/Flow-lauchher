@@ -155,8 +155,6 @@ object ScreenTimeRepo {
         s == null || s.weekKey != currentWeekKey(now) || now - s.at > STALE_MS || keyOf(s.at) != keyOf(now)
 
     // ---------- perhitungan ----------
-    private class Open(var start: Long, val classes: HashSet<String> = HashSet())
-
     /**
      * Hitung ulang minggu ini. Hari yang sudah final di [prev] dipakai ulang; hanya hari yang belum final yang diproses.
      * Panggil dari thread latar. Mengembalikan null bila gagal (mis. izin dicabut).
@@ -184,52 +182,31 @@ object ScreenTimeRepo {
                 p != home && p != "android" && p != "com.android.systemui" && runCatching { pm.getLaunchIntentForPackage(p) != null }.getOrDefault(false)
             }
 
-            fun add(p: String, s0: Long, e0: Long) {
-                val e1 = minOf(e0, s0 + MAX_SEGMENT)          // pengaman: satu sesi tidak mungkin lebih dari 12 jam (event "tutup" hilang)
-                val s = maxOf(s0, from); val e = minOf(e1, now)
-                if (e <= s || !countable(p)) return
-                for (i in 0..6) {
-                    val lo = maxOf(s, b[i]); val hi = minOf(e, b[i + 1])
-                    if (hi > lo && i in need) per[i][p] = (per[i][p] ?: 0L) + (hi - lo)
-                }
-            }
-
-            // Hanya SATU aplikasi yang di layar depan pada satu waktu (seperti Digital Wellbeing): aplikasi baru naik ke depan = yang lama selesai.
-            // Ini mencegah penjumlahan ganda bila event "tutup" tidak tercatat. Layar mati / layar kunci / perangkat mati menutup semuanya.
-            val open = HashMap<String, Open>()
-            fun closeAll(t: Long, except: String?) {
-                for ((pk, o) in open.entries.toList()) if (pk != except) { add(pk, o.start, t); open.remove(pk) }
-            }
-            var lastPkg: String? = null; var lastEnd = 0L
+            val kinds = ArrayList<Int>(); val times = ArrayList<Long>(); val pkgIds = ArrayList<Int>(); val classIds = ArrayList<Int>()
+            val pkgIndex = HashMap<String, Int>(); val pkgNames = ArrayList<String>()
+            val classIndex = HashMap<String, Int>(); val resumed = HashSet<String>()
             val ev = UsageEvents.Event()
             // mulai membaca 12 jam lebih awal hanya untuk tahu aplikasi mana yang sedang terbuka di awal rentang (hitungan tetap dipotong di awal rentang)
             val events = usm.queryEvents(from - MAX_SEGMENT, now)
             while (events.hasNextEvent()) {
                 events.getNextEvent(ev)
-                val t = ev.timeStamp
+                val type = ev.eventType
+                if (type != EV_RESUMED && type != EV_PAUSED && type != EV_STOPPED && type != EV_SCREEN_OFF && type != EV_KEYGUARD_SHOWN && type != EV_SHUTDOWN) continue
                 val p = ev.packageName ?: continue
-                val cls = ev.className ?: ""
-                when (ev.eventType) {
-                    EV_RESUMED -> {
-                        closeAll(t, p)
-                        // pindah layar di dalam aplikasi yang sama (PAUSED lalu RESUMED < 2 detik) bukan "dibuka" baru
-                        val again = p == lastPkg && t - lastEnd < 2000L
-                        lastPkg = null
-                        if (!again && (open[p]?.classes?.isEmpty() ?: true) && t >= from && countable(p)) {         // aplikasi baru naik ke depan = satu kali dibuka
-                            for (i in 0..6) if (t >= b[i] && t < b[i + 1] && i in need) opensPer[i][p] = (opensPer[i][p] ?: 0L) + 1
-                        }
-                        val o = open.getOrPut(p) { Open(t) }
-                        if (o.classes.isEmpty()) o.start = t
-                        o.classes.add(cls)
-                    }
-                    EV_PAUSED, EV_STOPPED -> {
-                        val o = open[p]
-                        if (o != null && o.classes.remove(cls) && o.classes.isEmpty()) { add(p, o.start, t); open.remove(p); lastPkg = p; lastEnd = t }
-                    }
-                    EV_SCREEN_OFF, EV_KEYGUARD_SHOWN, EV_SHUTDOWN -> { closeAll(t, null); lastPkg = null }
-                }
+                if (type == EV_RESUMED) resumed.add(p)
+                kinds.add(type); times.add(ev.timeStamp)
+                pkgIds.add(pkgIndex.getOrPut(p) { pkgNames.add(p); pkgNames.size - 1 })
+                classIds.add(classIndex.getOrPut(ev.className ?: "") { classIndex.size })
             }
-            closeAll(now, null)     // yang masih terbuka sekarang (paling banyak satu aplikasi)
+            val flags = BooleanArray(pkgNames.size) { pkgNames[it] in resumed && countable(pkgNames[it]) }
+            val mask = need.fold(0) { m, i -> m or (1 shl i) }
+            val out = FlowCore.aggregate(kinds.toIntArray(), times.toLongArray(), pkgIds.toIntArray(), classIds.toIntArray(), flags, b, mask, from, now)
+                ?: return null
+            val opensBase = pkgNames.size * 7
+            for ((n, p) in pkgNames.withIndex()) for (i in 0..6) {
+                if (out[n * 7 + i] > 0L) per[i][p] = out[n * 7 + i]
+                if (out[opensBase + n * 7 + i] > 0L) opensPer[i][p] = out[opensBase + n * 7 + i]
+            }
         }
 
         val days = (0..6).map { i ->

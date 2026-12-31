@@ -14,11 +14,12 @@ on:
         required: false
         default: "https://time-flow-steel.vercel.app"
   push:
-    branches: [main]
+    branches: [main, "rebuild/**"]
     paths:
       - "android/**"
       - "web/**"
       - "tools/**"
+      - "rust/**"
       - "icon/**"
       - ".github/workflows/build-apk.yml"
 
@@ -26,7 +27,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: build-apk
+  group: build-apk-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -79,6 +80,11 @@ jobs:
             echo "::warning::Keystore tetap belum disiapkan. APK ini bertanda tangan acak: untuk memasangnya, APK TimeFlow lama harus di-uninstall dulu (data lokal hilang, backup dulu!). Lihat PANDUAN-GITHUB.md."
           fi
 
+      - name: Test dan bangun core Rust
+        run: |
+          (cd rust/flow-core && cargo test --locked)
+          bash tools/build-rust.sh
+
       - name: Build APK debug
         working-directory: android
         run: |
@@ -100,6 +106,7 @@ jobs:
           path: out/TimeFlow.apk
 
       - name: Terbitkan ke GitHub Releases (supaya gampang diunduh dari HP)
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: apk-latest
